@@ -4,16 +4,28 @@ const playerInfoEl = document.getElementById('playerInfo');
 const trayTop = document.getElementById('tray-top');
 const trayBottom = document.getElementById('tray-bottom');
 const resetBtn = document.getElementById('resetBtn');
-const connectBtn = document.getElementById('connectBtn');
-const peerInput = document.getElementById('peerInput');
+const hostBtn = document.getElementById('hostBtn');
+const joinBtn = document.getElementById('joinBtn');
+const roomCodeInput = document.getElementById('roomCodeInput');
 const qrBox = document.getElementById('qr-box');
 const qrUrlEl = document.getElementById('qr-url');
 const copyBtn = document.getElementById('copyBtn');
 
 let board, turn, selected, legalMoves, castling, enPassant, gameOver, capturedIds;
 let myColor = null;
+let peer = null;
 let conn = null;
 let inviteLink = '';
+
+const PEER_PREFIX = 'shyam-chess-room-';
+const PEER_CONFIG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:://google.com' },
+      { urls: 'stun:://twilio.com' }
+    ]
+  }
+};
 
 const sprite = new Image();
 sprite.src = 'Minimalist Chess Piece Icon Sheet.webp';
@@ -33,8 +45,6 @@ function renderQRCode(urlText) {
   qrBox.innerHTML = '';
   if (typeof QRCode !== 'undefined') {
     new QRCode(qrBox, { text: urlText, width: 180, height: 180 });
-  } else {
-    qrBox.textContent = 'QR library missing';
   }
 }
 
@@ -133,126 +143,115 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
     slide([{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }]);
   } else if (p.type === 'Q') {
     slide([
-      { dr: -1, dc: -1 }, { dr: -1, dc: 1 }, { dr: 1, dc: -1 }, { dr: 1, dc: 1 },
-      { dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }
-    ]);
-  } else if (p.type === 'K') {
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const nr = r + dr, nc = c + dc;
-        if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
-          moves.push({ r: nr, c: nc, capture: !!b[nr][nc] });
-        }
-      }
-    }
-    if (castleRights) {
-      const hr = p.color === 'w' ? 7 : 0;
-      if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
-        if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
-          if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
-            moves.push({ r: hr, c: 6, castle: 'K' });
-          }
-        }
-        if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
-          if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
-            moves.push({ r: hr, c: 2, castle: 'Q' });
-          }
-        }
-      }
-    }
-  }
-  return moves;
+{ dr: -1, dc: -1 }, { dr: -1, dc: 1 }, { dr: 1, dc: -1 }, { dr: 1, dc: 1 },
+{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }
+]);
+} else if (p.type === 'K') {
+for (let dr = -1; dr <= 1; dr++) {
+for (let dc = -1; dc <= 1; dc++) {
+if (dr === 0 && dc === 0) continue;
+const nr = r + dr, nc = c + dc;
+if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+moves.push({ r: nr, c: nc, capture: !!b[nr][nc] });
 }
-
+}
+}
+if (castleRights) {
+const hr = p.color === 'w' ? 7 : 0;
+if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
+if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
+if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
+moves.push({ r: hr, c: 6, castle: 'K' });
+}
+}
+if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
+if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
+moves.push({ r: hr, c: 2, castle: 'Q' });
+}
+}
+}
+}
+}
+return moves;
+}
 function isSquareAttacked(b, tr, tc, byColor) {
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if (b[r][c] && b[r][c].color === byColor) {
-        if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
-      }
-    }
-  }
-  return false;
+for (let r = 0; r < 8; r++) {
+for (let c = 0; c < 8; c++) {
+if (b[r][c] && b[r][c].color === byColor) {
+if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
 }
-
+}
+}
+return false;
+}
 function isKingInCheck(b, color) {
-  const enemy = color === 'w' ? 'b' : 'w';
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
-        return isSquareAttacked(b, r, c, enemy);
-      }
-    }
-  }
-  return false;
+const enemy = color === 'w' ? 'b' : 'w';
+for (let r = 0; r < 8; r++) {
+for (let c = 0; c < 8; c++) {
+if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
+return isSquareAttacked(b, r, c, enemy);
 }
-
+}
+}
+return false;
+}
 function simulateMove(b, fr, fc, move) {
-  const nb = cloneBoard(b);
-  const attacker = nb[fr][fc];
-  nb[move.r][move.c] = attacker;
-  nb[fr][fc] = null;
-
-  if (move.enPassant) nb[fr][move.c] = null;
-  if (move.castle === 'K') {
-    nb[fr].splice(5, 1, nb[fr].at(7));
-    nb[fr].splice(7, 1, null);
-  } else if (move.castle === 'Q') {
-    nb[fr].splice(3, 1, nb[fr].at(0));
-    nb[fr].splice(0, 1, null);
-  }
-  if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
-    attacker.type = 'Q';
-  }
-  return nb;
+const nb = cloneBoard(b);
+const attacker = nb[fr][fc];
+nb[move.r][move.c] = attacker;
+nb[fr][fc] = null;
+if (move.enPassant) nb[fr][move.c] = null;
+if (move.castle === 'K') {
+nb[fr].splice(5, 1, nb[fr].at(7));
+nb[fr].splice(7, 1, null);
+} else if (move.castle === 'Q') {
+nb[fr].splice(3, 1, nb[fr].at(0));
+nb[fr].splice(0, 1, null);
 }
-
+if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
+attacker.type = 'Q';
+}
+return nb;
+}
 function getLegalMoves(r, c) {
-  const p = board[r][c];
-  if (!p) return [];
-  return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
-    return !isKingInCheck(simulateMove(board, r, c, m), p.color);
-  });
+const p = board[r][c];
+if (!p) return [];
+return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
+return !isKingInCheck(simulateMove(board, r, c, m), p.color);
+});
 }
-
 function hasAnyMoves(color) {
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
-    }
-  }
-  return false;
+for (let r = 0; r < 8; r++) {
+for (let c = 0; c < 8; c++) {
+if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
 }
-
+}
+return false;
+}
 function renderTrays() {
-  trayTop.innerHTML = '';
-  trayBottom.innerHTML = '';
-  const flipped = myColor === 'b';
-
-  for (const rawId of capturedIds) {
-    const info = parsePieceId(rawId);
-    const slot = document.createElement('div');
-    slot.style.width = '64px';
-    slot.style.height = '76px';
-    slot.style.display = 'flex';
-    slot.style.justifyContent = 'center';
-    slot.style.alignItems = 'center';
-    slot.title = info.id;
-
-    const el = document.createElement('div');
-    el.id = 'captured-' + info.id;
-    el.classList.add('piece', info.color + info.type);
-    slot.appendChild(el);
-
-    const topColor = flipped ? 'b' : 'w';
-    if (info.color === topColor) trayTop.appendChild(slot);
-    else trayBottom.appendChild(slot);
-  }
+trayTop.innerHTML = '';
+trayBottom.innerHTML = '';
+const flipped = myColor === 'b';
+for (const rawId of capturedIds) {
+const info = parsePieceId(rawId);
+const slot = document.createElement('div');
+slot.style.width = '64px';
+slot.style.height = '76px';
+slot.style.display = 'flex';
+slot.style.justifyContent = 'center';
+slot.style.alignItems = 'center';
+slot.title = info.id;
+const el = document.createElement('div');
+el.id = 'captured-' + info.id;
+el.classList.add('piece', info.color + info.type);
+slot.appendChild(el);
+const topColor = flipped ? 'b' : 'w';
+if (info.color === topColor) trayTop.appendChild(slot);
+else trayBottom.appendChild(slot);
 }
-
+}
 function renderAll() {
-  boardEl.innerHTML = '';
+boardEl.innerHTML = '';
 const inCheck = isKingInCheck(board, turn);
 const flipped = myColor === 'b';
 for (let i = 0; i < 8; i++) {
@@ -326,23 +325,20 @@ legalMoves = [];
 }
 renderAll();
 }
-initGame();
-const baseUrl = window.location.origin + window.location.pathname;
-renderQRCode(baseUrl);
-if (typeof Peer !== 'undefined') {
-const peer = new Peer({
-config: {
-iceServers: [
-{ urls: 'stun:google.com' },
-{ urls: 'stun:twilio.com' }
-]
+// --- Custom Match Number Host / Join with Strict 2-Player Limit ---
+function cleanCode(raw) {
+return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
 }
-});
-function setupConnection(connection, assignedColor) {
+function resetPeer() {
+if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+}
+function bindConnectionEvents(connection, roleColor, roomNumber) {
+connection.on('open', () => {
 conn = connection;
-myColor = assignedColor;
-conn.on('open', () => {
-playerInfoEl.textContent = "Connected P2P! You are playing as " + (myColor === 'w' ? 'White' : 'Black');
+myColor = roleColor;
+playerInfoEl.style.color = '#8ce99a';
+playerInfoEl.textContent = "Match #" + roomNumber + " | 2/2 Connected! You are " + (myColor === 'w' ? 'White' : 'Black');
 renderAll();
 if (myColor === 'w') {
 conn.send({
@@ -351,7 +347,13 @@ state: { board: board, turn: turn, castling: castling, enPassant: enPassant, cap
 });
 }
 });
-conn.on('data', (data) => {
+connection.on('data', (data) => {
+if (data.type === 'full') {
+playerInfoEl.style.color = '#ff6b6b';
+playerInfoEl.textContent = 'Match #' + roomNumber + ' is full! Only 2 players allowed.';
+try { connection.close(); } catch (e) {}
+return;
+}
 if (data.type === 'sync') {
 board = data.state.board;
 turn = data.state.turn;
@@ -365,41 +367,93 @@ renderAll();
 initGame();
 }
 });
-conn.on('close', () => {
-playerInfoEl.textContent = 'Opponent disconnected.';
-});
-}
-peer.on('open', (id) => {
-const fullInvite = baseUrl + '?join=' + encodeURIComponent(id);
-renderQRCode(fullInvite);
-const params = new URLSearchParams(window.location.search);
-const hostId = params.get('join');
-if (hostId) {
-peerInput.value = hostId;
-playerInfoEl.textContent = 'Joining host as Black...';
-setupConnection(peer.connect(hostId), 'b');
-} else {
-playerInfoEl.textContent = 'Your Game ID: ' + id + ' (Waiting for opponent...)';
+connection.on('close', () => {
+if (conn === connection) {
+conn = null;
+playerInfoEl.style.color = '#ffd43b';
+playerInfoEl.textContent = 'Opponent disconnected from Match #' + roomNumber;
 }
 });
-peer.on('error', (err) => {
-playerInfoEl.textContent = 'Matchmaking notice: ' + err.type;
+}
+function hostMatch(rawCode) {
+const code = cleanCode(rawCode) || String(Math.floor(1000 + Math.random() * 9000));
+roomCodeInput.value = code;
+resetPeer();
+initGame();
+myColor = 'w';
+const hostPeerId = PEER_PREFIX + code;
+playerInfoEl.style.color = '#cccccc';
+playerInfoEl.textContent = 'Creating Match #' + code + '...';
+peer = new Peer(hostPeerId, PEER_CONFIG);
+peer.on('open', () => {
+const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
+renderQRCode(joinUrl);
+playerInfoEl.style.color = '#8ce99a';
+playerInfoEl.textContent = 'Hosting Match #' + code + ' as White — Waiting for 2nd player...';
 });
 peer.on('connection', (incomingConn) => {
-if (!conn || !conn.open) {
-setupConnection(incomingConn, 'w');
-}
+// Enforce strict 2-player limit: reject any 3rd player
+if (conn && conn.open) {
+incomingConn.on('open', () => {
+incomingConn.send({ type: 'full' });
+setTimeout(() => { try { incomingConn.close(); } catch (e) {} }, 300);
 });
-connectBtn.addEventListener('click', () => {
-const targetId = peerInput.value.trim();
-if (targetId) {
-playerInfoEl.textContent = 'Connecting to ' + targetId + '...';
-setupConnection(peer.connect(targetId), 'b');
+return;
 }
+bindConnectionEvents(incomingConn, 'w', code);
 });
+peer.on('error', (err) => {
+playerInfoEl.style.color = '#ff6b6b';
+if (err.type === 'unavailable-id') {
+playerInfoEl.textContent = 'Match #' + code + ' is already hosted! Click "Join Match" or pick another number.';
 } else {
-playerInfoEl.textContent = 'PeerJS library missing.';
+playerInfoEl.textContent = 'Host error: ' + err.type;
 }
+});
+}
+function joinMatch(rawCode) {
+const code = cleanCode(rawCode);
+if (!code) {
+playerInfoEl.style.color = '#ff6b6b';
+playerInfoEl.textContent = 'Please enter a match number first.';
+return;
+}
+roomCodeInput.value = code;
+resetPeer();
+myColor = 'b';
+const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
+renderQRCode(joinUrl);
+playerInfoEl.style.color = '#cccccc';
+playerInfoEl.textContent = 'Joining Match #' + code + ' as Black...';
+peer = new Peer(PEER_CONFIG);
+peer.on('open', () => {
+const outgoingConn = peer.connect(PEER_PREFIX + code, { reliable: true });
+bindConnectionEvents(outgoingConn, 'b', code);
+});
+peer.on('error', (err) => {
+playerInfoEl.style.color = '#ff6b6b';
+if (err.type === 'peer-unavailable') {
+playerInfoEl.textContent = 'Match #' + code + ' not found! Ask the host to click "Host Match" first.';
+} else {
+playerInfoEl.textContent = 'Join error: ' + err.type;
+}
+});
+}
+// Initialize board and default QR
+initGame();
+const baseUrl = window.location.origin + window.location.pathname;
+const urlParams = new URLSearchParams(window.location.search);
+const autoJoinCode = cleanCode(urlParams.get('join'));
+if (autoJoinCode) {
+roomCodeInput.value = autoJoinCode;
+joinMatch(autoJoinCode);
+} else {
+const randomCode = String(Math.floor(1000 + Math.random() * 9000));
+roomCodeInput.value = randomCode;
+renderQRCode(baseUrl + '?join=' + randomCode);
+}
+hostBtn.addEventListener('click', () => hostMatch(roomCodeInput.value));
+joinBtn.addEventListener('click', () => joinMatch(roomCodeInput.value));
 copyBtn.addEventListener('click', () => {
 if (inviteLink) {
 navigator.clipboard.writeText(inviteLink);

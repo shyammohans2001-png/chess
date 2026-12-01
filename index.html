@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <title>Peer-to-Peer Chess</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="peerjs.min.js"></script>
   <script src="qrcode.min.js"></script>
 </head>
 <body>
   <h1>Chess</h1>
   <div id="lobby">
-    <input id="peerInput" type="text" placeholder="Paste Friend's Game ID">
-    <button id="connectBtn">Join Game</button>
+    <input id="roomCodeInput" type="text" placeholder="Enter Match Number (e.g. 4829)">
+    <button id="hostBtn">Host Match</button>
+    <button id="joinBtn">Join Match</button>
   </div>
-  <div id="playerInfo">Creating your online Game ID...</div>
+  <div id="playerInfo">Enter a match number to Host or Join</div>
   <div id="status">White's turn</div>
 
   <div id="main-layout">
@@ -25,13 +26,13 @@
     </div>
 
     <div id="qr-panel">
-      <h3>Scan or Share Link</h3>
+      <h3>Scan or Share Match</h3>
       <div id="qr-box"></div>
       <button id="copyBtn">Copy Invite Link</button>
       <div id="qr-url"></div>
     </div>
   </div>
 
-  <script src="script.js?v=4"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
