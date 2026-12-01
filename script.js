@@ -406,7 +406,7 @@ peer.on('open', () => {
 const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
 renderQRCode(joinUrl);
 playerInfoEl.style.color = '#8ce99a';
-playerInfoEl.textContent = 'Hosting Match #' + code + ' as White â€” Waiting for 2nd player...';
+playerInfoEl.textContent = 'Hosting Match #' + code + ' as White Ã¢â‚¬â€ Waiting for 2nd player...';
 });
 peer.on('connection', (incomingConn) => {
 // Enforce strict 2-player limit: reject any 3rd player
