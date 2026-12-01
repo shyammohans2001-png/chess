@@ -30,13 +30,11 @@ sprite.onload = () => {
 function renderQRCode(urlText) {
   inviteLink = urlText;
   qrUrlEl.textContent = urlText;
-  if (typeof qrcode !== 'undefined') {
-    const qr = qrcode(0, 'M');
-    qr.addData(urlText);
-    qr.make();
-    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
+  qrBox.innerHTML = '';
+  if (typeof QRCode !== 'undefined') {
+    new QRCode(qrBox, { text: urlText, width: 180, height: 180 });
   } else {
-    qrBox.innerHTML = '<img src="https://qrserver.com' + encodeURIComponent(urlText) + '" alt="QR Code" width="180" height="180">';
+    qrBox.textContent = 'QR library missing';
   }
 }
 
@@ -254,7 +252,7 @@ function renderTrays() {
 }
 
 function renderAll() {
-boardEl.innerHTML = '';
+  boardEl.innerHTML = '';
 const inCheck = isKingInCheck(board, turn);
 const flipped = myColor === 'b';
 for (let i = 0; i < 8; i++) {
@@ -328,11 +326,9 @@ legalMoves = [];
 }
 renderAll();
 }
-// 1. Draw the board and initial page QR immediately
 initGame();
 const baseUrl = window.location.origin + window.location.pathname;
 renderQRCode(baseUrl);
-// 2. Connect to PeerJS to generate your unique match ID & invite link
 if (typeof Peer !== 'undefined') {
 const peer = new Peer({
 config: {
@@ -402,7 +398,7 @@ setupConnection(peer.connect(targetId), 'b');
 }
 });
 } else {
-playerInfoEl.textContent = 'PeerJS script blocked by browser or network.';
+playerInfoEl.textContent = 'PeerJS library missing.';
 }
 copyBtn.addEventListener('click', () => {
 if (inviteLink) {
