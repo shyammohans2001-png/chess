@@ -19,10 +19,27 @@ let inviteLink = '';
 
 const PEER_PREFIX = 'shyam-chess-room-';
 const PEER_CONFIG = {
+  debug: 1,
   config: {
     iceServers: [
       { urls: 'stun:://google.com' },
-      { urls: 'stun:://twilio.com' }
+      { urls: 'stun:://google.com' },
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      {
+        urls: 'turn:global.relay.metered.ca:80',
+        username: 'e8dd65b92f62d3e365b807c9',
+        credential: '3k8+2G/4P1i5W1jY'
+      },
+      {
+        urls: 'turn:global.relay.metered.ca:443',
+        username: 'e8dd65b92f62d3e365b807c9',
+        credential: '3k8+2G/4P1i5W1jY'
+      },
+      {
+        urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+        username: 'e8dd65b92f62d3e365b807c9',
+        credential: '3k8+2G/4P1i5W1jY'
+      }
     ]
   }
 };
@@ -389,7 +406,7 @@ peer.on('open', () => {
 const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
 renderQRCode(joinUrl);
 playerInfoEl.style.color = '#8ce99a';
-playerInfoEl.textContent = 'Hosting Match #' + code + ' as White — Waiting for 2nd player...';
+playerInfoEl.textContent = 'Hosting Match #' + code + ' as White â€” Waiting for 2nd player...';
 });
 peer.on('connection', (incomingConn) => {
 // Enforce strict 2-player limit: reject any 3rd player
