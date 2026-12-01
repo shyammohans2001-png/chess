@@ -139,136 +139,157 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
       const hr = p.color === 'w' ? 7 : 0;
       if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
         if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
-if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
-moves.push({ r: hr, c: 6, castle: 'K' });
+          if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
+            moves.push({ r: hr, c: 6, castle: 'K' });
+          }
+        }
+        if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
+          if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
+            moves.push({ r: hr, c: 2, castle: 'Q' });
+          }
+        }
+      }
+    }
+  }
+  return moves;
 }
-}
-if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
-if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
-moves.push({ r: hr, c: 2, castle: 'Q' });
-}
-}
-}
-}
-}
-return moves;
-}
+
 function isSquareAttacked(b, tr, tc, byColor) {
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (b[r][c] && b[r][c].color === byColor) {
-if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === byColor) {
+        if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
+      }
+    }
+  }
+  return false;
 }
-}
-}
-return false;
-}
+
 function isKingInCheck(b, color) {
-const enemy = color === 'w' ? 'b' : 'w';
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
-return isSquareAttacked(b, r, c, enemy);
+  const enemy = color === 'w' ? 'b' : 'w';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
+        return isSquareAttacked(b, r, c, enemy);
+      }
+    }
+  }
+  return false;
 }
-}
-}
-return false;
-}
+
 function simulateMove(b, fr, fc, move) {
-const nb = cloneBoard(b);
-const attacker = nb[fr][fc];
-nb[move.r][move.c] = attacker;
-nb[fr][fc] = null;
-if (move.enPassant) nb[fr][move.c] = null;
-if (move.castle === 'K') {
-nb[fr].splice(5, 1, nb[fr].at(7));
-nb[fr].splice(7, 1, null);
-} else if (move.castle === 'Q') {
-nb[fr].splice(3, 1, nb[fr].at(0));
-nb[fr].splice(0, 1, null);
+  const nb = cloneBoard(b);
+  const attacker = nb[fr][fc];
+  nb[move.r][move.c] = attacker;
+  nb[fr][fc] = null;
+
+  if (move.enPassant) nb[fr][move.c] = null;
+  if (move.castle === 'K') {
+    nb[fr].splice(5, 1, nb[fr].at(7));
+    nb[fr].splice(7, 1, null);
+  } else if (move.castle === 'Q') {
+    nb[fr].splice(3, 1, nb[fr].at(0));
+    nb[fr].splice(0, 1, null);
+  }
+  if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
+    attacker.type = 'Q';
+  }
+  return nb;
 }
-if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
-attacker.type = 'Q';
-}
-return nb;
-}
+
 function getLegalMoves(r, c) {
-const p = board[r][c];
-if (!p) return [];
-return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
-return !isKingInCheck(simulateMove(board, r, c, m), p.color);
-});
+  const p = board[r][c];
+  if (!p) return [];
+  return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
+    return !isKingInCheck(simulateMove(board, r, c, m), p.color);
+  });
 }
+
 function hasAnyMoves(color) {
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
+    }
+  }
+  return false;
 }
-}
-return false;
-}
+
 function renderTrays() {
-trayTop.innerHTML = '';
-trayBottom.innerHTML = '';
-const flipped = myColor === 'b';
-for (const rawId of capturedIds) {
-const info = parsePieceId(rawId);
-const slot = document.createElement('div');
-slot.style.width = '64px';
-slot.style.height = '76px';
-slot.style.display = 'flex';
-slot.style.justifyContent = 'center';
-slot.style.alignItems = 'center';
-slot.title = info.id;
-const el = document.createElement('div');
-el.id = 'captured-' + info.id;
-el.classList.add('piece', info.color + info.type);
-slot.appendChild(el);
-const topColor = flipped ? 'b' : 'w';
-if (info.color === topColor) trayTop.appendChild(slot);
-else trayBottom.appendChild(slot);
+  trayTop.innerHTML = '';
+  trayBottom.innerHTML = '';
+  const flipped = myColor === 'b';
+
+  for (const rawId of capturedIds) {
+    const info = parsePieceId(rawId);
+    const slot = document.createElement('div');
+    slot.style.width = '64px';
+    slot.style.height = '76px';
+    slot.style.display = 'flex';
+    slot.style.justifyContent = 'center';
+    slot.style.alignItems = 'center';
+    slot.title = info.id;
+
+    const el = document.createElement('div');
+    el.id = 'captured-' + info.id;
+    el.classList.add('piece', info.color + info.type);
+    slot.appendChild(el);
+
+    const topColor = flipped ? 'b' : 'w';
+    if (info.color === topColor) trayTop.appendChild(slot);
+    else trayBottom.appendChild(slot);
+  }
 }
-}
+
 function renderAll() {
-boardEl.innerHTML = '';
-const inCheck = isKingInCheck(board, turn);
-const flipped = myColor === 'b';
-for (let i = 0; i < 8; i++) {
-for (let j = 0; j < 8; j++) {
-const r = flipped ? 7 - i : i;
-const c = flipped ? 7 - j : j;
-const sq = document.createElement('div');
-sq.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
-if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
-const match = legalMoves.find(m => m.r === r && m.c === c);
-if (match) sq.classList.add(match.capture ? 'legal-capture' : 'legal-move');
-const p = board[r][c];
-if (p) {
-if (p.type === 'K' && p.color === turn && inCheck) sq.classList.add('in-check');
-const el = document.createElement('div');
-el.id = p.id;
-el.classList.add('piece', p.color + p.type);
-sq.appendChild(el);
+  boardEl.innerHTML = '';
+  const inCheck = isKingInCheck(board, turn);
+  const flipped = myColor === 'b';
+
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const r = flipped ? 7 - i : i;
+      const c = flipped ? 7 - j : j;
+
+      const sq = document.createElement('div');
+      sq.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
+
+      if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
+
+      const match = legalMoves.find(m => m.r === r && m.c === c);
+      if (match) sq.classList.add(match.capture ? 'legal-capture' : 'legal-move');
+
+      const p = board[r][c];
+      if (p) {
+        if (p.type === 'K' && p.color === turn && inCheck) sq.classList.add('in-check');
+        const el = document.createElement('div');
+        el.id = p.id;
+        el.classList.add('piece', p.color + p.type);
+        sq.appendChild(el);
+      }
+
+      sq.addEventListener('click', () => handleSquareClick(r, c));
+      boardEl.appendChild(sq);
+    }
+  }
+
+  renderTrays();
+
+  const name = turn === 'w' ? 'White' : 'Black';
+  if (!hasAnyMoves(turn)) {
+    gameOver = true;
+    statusEl.textContent = inCheck ? ("Checkmate! " + (turn === 'w' ? 'Black' : 'White') + " wins.") : "Stalemate - Draw!";
+  } else {
+    statusEl.textContent = inCheck ? (name + "'s turn - Check!") : (name + "'s turn");
+  }
 }
-sq.addEventListener('click', () => handleSquareClick(r, c));
-boardEl.appendChild(sq);
-}
-}
-renderTrays();
-const name = turn === 'w' ? 'White' : 'Black';
-if (!hasAnyMoves(turn)) {
-gameOver = true;
-statusEl.textContent = inCheck ? ("Checkmate! " + (turn === 'w' ? 'Black' : 'White') + " wins.") : "Stalemate - Draw!";
-} else {
-statusEl.textContent = inCheck ? (name + "'s turn - Check!") : (name + "'s turn");
-}
-}
+
 function handleSquareClick(r, c) {
-if (gameOver) return;
-if (myColor && turn !== myColor) return;
-if (selected) {
-const move = legalMoves.find(m => m.r === r && m.c === c);
-if (move) {
+  if (gameOver) return;
+  if (myColor && turn !== myColor) return;
+
+  if (selected) {
+    const move = legalMoves.find(m => m.r === r && m.c === c);
+    if (move) {
 const attacker = board[selected.r][selected.c];
 const defender = move.enPassant ? board[selected.r][move.c] : board[r][c];
 if (defender && defender.color !== attacker.color) {
@@ -304,7 +325,6 @@ legalMoves = [];
 }
 renderAll();
 }
-// --- Serverless Peer-to-Peer Setup ---
 const peer = new Peer();
 function setupConnection(connection, assignedColor) {
 conn = connection;
