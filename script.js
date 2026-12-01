@@ -33,7 +33,7 @@ function makePiece(color, type, num) {
 
 function parsePieceId(id) {
   const parts = id.split('_');
-  return { id: id, color: parts.at(0), type: parts.at(1), num: parts.at(2) };
+  return { id: id, color: parts[0], type: parts[1], num: parts[2] };
 }
 
 function initGame() {
@@ -138,12 +138,12 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
     if (castleRights) {
       const hr = p.color === 'w' ? 7 : 0;
       if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
-        if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
+        if (castleRights[p.color + 'K'] && !b[hr][5] && !b[hr][6] && b[hr][7] && b[hr][7].type === 'R') {
           if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
             moves.push({ r: hr, c: 6, castle: 'K' });
           }
         }
-        if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
+        if (castleRights[p.color + 'Q'] && !b[hr][3] && !b[hr][2] && !b[hr][1] && b[hr][0] && b[hr][0].type === 'R') {
           if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
             moves.push({ r: hr, c: 2, castle: 'Q' });
           }
@@ -153,6 +153,7 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
   }
   return moves;
 }
+
 function isSquareAttacked(b, tr, tc, byColor) {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -184,11 +185,11 @@ function simulateMove(b, fr, fc, move) {
 
   if (move.enPassant) nb[fr][move.c] = null;
   if (move.castle === 'K') {
-    nb[fr].splice(5, 1, nb[fr].at(7));
-    nb[fr].splice(7, 1, null);
+    nb[fr][5] = nb[fr][7];
+    nb[fr][7] = null;
   } else if (move.castle === 'Q') {
-    nb[fr].splice(3, 1, nb[fr].at(0));
-    nb[fr].splice(0, 1, null);
+    nb[fr][3] = nb[fr][0];
+    nb[fr][0] = null;
   }
   if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
     attacker.type = 'Q';
@@ -255,163 +256,148 @@ function renderAll() {
       if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
 
       const match = legalMoves.find(m => m.r === r && m.c === c);
-      if (match) sq.classList.add(match.capture ? 'legal-capture' : 'legal-move');
-
-      const p = board[r][c];
-      if (p) {
-        if (p.type === 'K' && p.color === turn && inCheck) sq.classList.add('in-check');
-        const el = document.createElement('div');
-        el.id = p.id;
-        el.classList.add('piece', p.color + p.type);
-        sq.appendChild(el);
-      }
-
-      sq.addEventListener('click', () => handleSquareClick(r, c));
-      boardEl.appendChild(sq);
-    }
-  }
-
-  renderTrays();
-
-  const name = turn === 'w' ? 'White' : 'Black';
-  if (!hasAnyMoves(turn)) {
-    gameOver = true;
-    statusEl.textContent = inCheck ? ("Checkmate! " + (turn === 'w' ? 'Black' : 'White') + " wins.") : "Stalemate - Draw!";
-  } else {
-    statusEl.textContent = inCheck ? (name + "'s turn - Check!") : (name + "'s turn");
-  }
+if (match) sq.classList.add(match.capture ? 'legal-capture' : 'legal-move');
+const p = board[r][c];
+if (p) {
+if (p.type === 'K' && p.color === turn && inCheck) sq.classList.add('in-check');
+const el = document.createElement('div');
+el.id = p.id;
+el.classList.add('piece', p.color + p.type);
+sq.appendChild(el);
 }
-
+sq.addEventListener('click', () => handleSquareClick(r, c));
+boardEl.appendChild(sq);
+}
+}
+renderTrays();
+const name = turn === 'w' ? 'White' : 'Black';
+if (!hasAnyMoves(turn)) {
+gameOver = true;
+statusEl.textContent = inCheck ? ("Checkmate! " + (turn === 'w' ? 'Black' : 'White') + " wins.") : "Stalemate - Draw!";
+} else {
+statusEl.textContent = inCheck ? (name + "'s turn - Check!") : (name + "'s turn");
+}
+}
 function handleSquareClick(r, c) {
-  if (gameOver) return;
-  if (myColor && turn !== myColor) return;
-
-  if (selected) {
-    const move = legalMoves.find(m => m.r === r && m.c === c);
-    if (move) {
-      const attacker = board[selected.r][selected.c];
-      const defender = move.enPassant ? board[selected.r][move.c] : board[r][c];
-
-      if (defender && defender.color !== attacker.color) {
-        capturedIds.push(defender.id);
-      }
-
-      board = simulateMove(board, selected.r, selected.c, move);
-
-      if (attacker.id === 'w_K_1') { castling.wK = false; castling.wQ = false; }
-      if (attacker.id === 'b_K_1') { castling.bK = false; castling.bQ = false; }
-      if (attacker.id === 'w_R_1') castling.wQ = false;
-      if (attacker.id === 'w_R_2') castling.wK = false;
-      if (attacker.id === 'b_R_1') castling.bQ = false;
-      if (attacker.id === 'b_R_2') castling.bK = false;
-
-      enPassant = (attacker.type === 'P' && move.doublePush) ? { r: (selected.r + r) / 2, c: c } : null;
-      turn = turn === 'w' ? 'b' : 'w';
-      selected = null;
-      legalMoves = [];
-      renderAll();
-
-      if (conn && conn.open) {
-        conn.send({
-          type: 'sync',
-          state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
-        });
-      }
-      return;
-    }
-  }
-
-  if (board[r][c] && board[r][c].color === turn) {
-    selected = { r: r, c: c };
-    legalMoves = getLegalMoves(r, c);
-  } else {
-    selected = null;
-    legalMoves = [];
-  }
-  renderAll();
+if (gameOver) return;
+if (myColor && turn !== myColor) return;
+if (selected) {
+const move = legalMoves.find(m => m.r === r && m.c === c);
+if (move) {
+const attacker = board[selected.r][selected.c];
+const defender = move.enPassant ? board[selected.r][move.c] : board[r][c];
+if (defender && defender.color !== attacker.color) {
+capturedIds.push(defender.id);
 }
-
-const peer = new Peer();
-
-function setupConnection(connection, assignedColor) {
-  conn = connection;
-  myColor = assignedColor;
-
-  conn.on('open', () => {
-    playerInfoEl.textContent = "Connected P2P! You are playing as " + (myColor === 'w' ? 'White' : 'Black');
-    renderAll();
-    if (myColor === 'w') {
-      conn.send({
-        type: 'sync',
-        state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
-      });
-    }
-  });
-
-  conn.on('data', (data) => {
-    if (data.type === 'sync') {
-      board = data.state.board;
-      turn = data.state.turn;
-      castling = data.state.castling;
-      enPassant = data.state.enPassant;
-      capturedIds = data.state.capturedIds || [];
-      selected = null;
-      legalMoves = [];
-      renderAll();
-    } else if (data.type === 'reset') {
-      initGame();
-    }
-  });
-
-  conn.on('close', () => {
-    playerInfoEl.textContent = 'Opponent disconnected.';
-  });
+board = simulateMove(board, selected.r, selected.c, move);
+if (attacker.id === 'w_K_1') { castling.wK = false; castling.wQ = false; }
+if (attacker.id === 'b_K_1') { castling.bK = false; castling.bQ = false; }
+if (attacker.id === 'w_R_1') castling.wQ = false;
+if (attacker.id === 'w_R_2') castling.wK = false;
+if (attacker.id === 'b_R_1') castling.bQ = false;
+if (attacker.id === 'b_R_2') castling.bK = false;
+enPassant = (attacker.type === 'P' && move.doublePush) ? { r: (selected.r + r) / 2, c: c } : null;
+turn = turn === 'w' ? 'b' : 'w';
+selected = null;
+legalMoves = [];
+renderAll();
+if (conn && conn.open) {
+conn.send({
+type: 'sync',
+state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
+});
 }
-
-peer.on('open', (id) => {
-  const baseUrl = window.location.origin + window.location.pathname;
-  inviteLink = baseUrl + '?join=' + encodeURIComponent(id);
-  qrUrlEl.textContent = 'ID: ' + id;
-
-  qrBox.innerHTML = '';
-  new QRCode(qrBox, { text: inviteLink, width: 180, height: 180 });
-
-  const params = new URLSearchParams(window.location.search);
-  const hostId = params.get('join');
-  if (hostId) {
-    peerInput.value = hostId;
-    playerInfoEl.textContent = 'Joining host as Black...';
-    setupConnection(peer.connect(hostId), 'b');
-  } else {
-    playerInfoEl.textContent = 'Your Game ID: ' + id + ' (Waiting for opponent...)';
-  }
-});
-
-peer.on('connection', (incomingConn) => {
-  if (!conn || !conn.open) {
-    setupConnection(incomingConn, 'w');
-  }
-});
-
-connectBtn.addEventListener('click', () => {
-  const targetId = peerInput.value.trim();
-  if (targetId) {
-    playerInfoEl.textContent = 'Connecting to ' + targetId + '...';
-    setupConnection(peer.connect(targetId), 'b');
-  }
-});
-
-copyBtn.addEventListener('click', () => {
-  if (inviteLink) {
-    navigator.clipboard.writeText(inviteLink);
-    copyBtn.textContent = 'Copied!';
-    setTimeout(() => { copyBtn.textContent = 'Copy Invite Link'; }, 2000);
-  }
-});
-
-resetBtn.addEventListener('click', () => {
-  initGame();
-  if (conn && conn.open) conn.send({ type: 'reset' });
-});
-
+return;
+}
+}
+if (board[r][c] && board[r][c].color === turn) {
+selected = { r: r, c: c };
+legalMoves = getLegalMoves(r, c);
+} else {
+selected = null;
+legalMoves = [];
+}
+renderAll();
+}
+// Draw the board immediately before connecting to PeerJS
 initGame();
+if (typeof Peer !== 'undefined') {
+const peer = new Peer();
+function setupConnection(connection, assignedColor) {
+conn = connection;
+myColor = assignedColor;
+conn.on('open', () => {
+playerInfoEl.textContent = "Connected P2P! You are playing as " + (myColor === 'w' ? 'White' : 'Black');
+renderAll();
+if (myColor === 'w') {
+conn.send({
+type: 'sync',
+state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
+});
+}
+});
+conn.on('data', (data) => {
+if (data.type === 'sync') {
+board = data.state.board;
+turn = data.state.turn;
+castling = data.state.castling;
+enPassant = data.state.enPassant;
+capturedIds = data.state.capturedIds || [];
+selected = null;
+legalMoves = [];
+renderAll();
+} else if (data.type === 'reset') {
+initGame();
+}
+});
+conn.on('close', () => {
+playerInfoEl.textContent = 'Opponent disconnected.';
+});
+}
+peer.on('open', (id) => {
+const baseUrl = window.location.origin + window.location.pathname;
+inviteLink = baseUrl + '?join=' + encodeURIComponent(id);
+qrUrlEl.textContent = 'ID: ' + id;
+qrBox.innerHTML = '';
+if (typeof QRCode !== 'undefined') {
+new QRCode(qrBox, { text: inviteLink, width: 180, height: 180 });
+}
+const params = new URLSearchParams(window.location.search);
+const hostId = params.get('join');
+if (hostId) {
+peerInput.value = hostId;
+playerInfoEl.textContent = 'Joining host as Black...';
+setupConnection(peer.connect(hostId), 'b');
+} else {
+playerInfoEl.textContent = 'Your Game ID: ' + id + ' (Waiting for opponent...)';
+}
+});
+peer.on('error', (err) => {
+playerInfoEl.textContent = 'Connection notice: ' + err.type + ' (Local play still works)';
+});
+peer.on('connection', (incomingConn) => {
+if (!conn || !conn.open) {
+setupConnection(incomingConn, 'w');
+}
+});
+connectBtn.addEventListener('click', () => {
+const targetId = peerInput.value.trim();
+if (targetId) {
+playerInfoEl.textContent = 'Connecting to ' + targetId + '...';
+setupConnection(peer.connect(targetId), 'b');
+}
+});
+} else {
+playerInfoEl.textContent = 'Offline / Local Mode (PeerJS blocked by network)';
+}
+copyBtn.addEventListener('click', () => {
+if (inviteLink) {
+navigator.clipboard.writeText(inviteLink);
+copyBtn.textContent = 'Copied!';
+setTimeout(() => { copyBtn.textContent = 'Copy Invite Link'; }, 2000);
+}
+});
+resetBtn.addEventListener('click', () => {
+initGame();
+if (conn && conn.open) conn.send({ type: 'reset' });
+});
