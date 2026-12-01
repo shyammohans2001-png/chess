@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Peer-to-Peer Chess</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com"></script>
+</head>
+<body>
+  <h1>Chess</h1>
+  <div id="lobby">
+    <input id="peerInput" type="text" placeholder="Paste Friend's Game ID">
+    <button id="connectBtn">Join Game</button>
+  </div>
+  <div id="playerInfo">Creating your online Game ID...</div>
+  <div id="status">White's turn</div>
+
+  <div id="main-layout">
+    <div id="game-area">
+      <div id="tray-top" class="captured-tray"></div>
+      <div id="board"></div>
+      <div id="tray-bottom" class="captured-tray"></div>
+      <button id="resetBtn">New Game</button>
+    </div>
+
+    <div id="qr-panel">
+      <h3>Scan or Share Link</h3>
+      <div id="qr-box"></div>
+      <button id="copyBtn">Copy Invite Link</button>
+      <div id="qr-url"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
