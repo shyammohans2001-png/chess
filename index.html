@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <title>Peer-to-Peer Chess</title>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com"></script>
 </head>
 <body>
   <h1>Chess</h1>
@@ -13,7 +13,7 @@
     <input id="peerInput" type="text" placeholder="Paste Friend's Game ID">
     <button id="connectBtn">Join Game</button>
   </div>
-  <div id="playerInfo">Creating your online Game ID...</div>
+  <div id="playerInfo">Connecting to matchmaking network...</div>
   <div id="status">White's turn</div>
 
   <div id="main-layout">
@@ -26,12 +26,12 @@
 
     <div id="qr-panel">
       <h3>Scan or Share Link</h3>
-      <div id="qr-box"></div>
+      <div id="qr-box">Generating...</div>
       <button id="copyBtn">Copy Invite Link</button>
       <div id="qr-url"></div>
     </div>
   </div>
 
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

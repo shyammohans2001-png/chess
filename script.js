@@ -27,13 +27,26 @@ sprite.onload = () => {
   document.head.appendChild(style);
 };
 
+function renderQRCode(urlText) {
+  inviteLink = urlText;
+  qrUrlEl.textContent = urlText;
+  if (typeof qrcode !== 'undefined') {
+    const qr = qrcode(0, 'M');
+    qr.addData(urlText);
+    qr.make();
+    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
+  } else {
+    qrBox.innerHTML = '<img src="https://qrserver.com' + encodeURIComponent(urlText) + '" alt="QR Code" width="180" height="180">';
+  }
+}
+
 function makePiece(color, type, num) {
   return { id: color + "_" + type + "_" + num, color: color, type: type };
 }
 
 function parsePieceId(id) {
   const parts = id.split('_');
-  return { id: id, color: parts[0], type: parts[1], num: parts[2] };
+  return { id: id, color: parts.at(0), type: parts.at(1), num: parts.at(2) };
 }
 
 function initGame() {
@@ -138,12 +151,12 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
     if (castleRights) {
       const hr = p.color === 'w' ? 7 : 0;
       if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
-        if (castleRights[p.color + 'K'] && !b[hr][5] && !b[hr][6] && b[hr][7] && b[hr][7].type === 'R') {
+        if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
           if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
             moves.push({ r: hr, c: 6, castle: 'K' });
           }
         }
-        if (castleRights[p.color + 'Q'] && !b[hr][3] && !b[hr][2] && !b[hr][1] && b[hr][0] && b[hr][0].type === 'R') {
+        if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
           if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
             moves.push({ r: hr, c: 2, castle: 'Q' });
           }
@@ -185,11 +198,11 @@ function simulateMove(b, fr, fc, move) {
 
   if (move.enPassant) nb[fr][move.c] = null;
   if (move.castle === 'K') {
-    nb[fr][5] = nb[fr][7];
-    nb[fr][7] = null;
+    nb[fr].splice(5, 1, nb[fr].at(7));
+    nb[fr].splice(7, 1, null);
   } else if (move.castle === 'Q') {
-    nb[fr][3] = nb[fr][0];
-    nb[fr][0] = null;
+    nb[fr].splice(3, 1, nb[fr].at(0));
+    nb[fr].splice(0, 1, null);
   }
   if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
     attacker.type = 'Q';
@@ -241,21 +254,17 @@ function renderTrays() {
 }
 
 function renderAll() {
-  boardEl.innerHTML = '';
-  const inCheck = isKingInCheck(board, turn);
-  const flipped = myColor === 'b';
-
-  for (let i = 0; i < 8; i++) {
-    for (let j = 0; j < 8; j++) {
-      const r = flipped ? 7 - i : i;
-      const c = flipped ? 7 - j : j;
-
-      const sq = document.createElement('div');
-      sq.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
-
-      if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
-
-      const match = legalMoves.find(m => m.r === r && m.c === c);
+boardEl.innerHTML = '';
+const inCheck = isKingInCheck(board, turn);
+const flipped = myColor === 'b';
+for (let i = 0; i < 8; i++) {
+for (let j = 0; j < 8; j++) {
+const r = flipped ? 7 - i : i;
+const c = flipped ? 7 - j : j;
+const sq = document.createElement('div');
+sq.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
+if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
+const match = legalMoves.find(m => m.r === r && m.c === c);
 if (match) sq.classList.add(match.capture ? 'legal-capture' : 'legal-move');
 const p = board[r][c];
 if (p) {
@@ -319,10 +328,20 @@ legalMoves = [];
 }
 renderAll();
 }
-// Draw the board immediately before connecting to PeerJS
+// 1. Draw the board and initial page QR immediately
 initGame();
+const baseUrl = window.location.origin + window.location.pathname;
+renderQRCode(baseUrl);
+// 2. Connect to PeerJS to generate your unique match ID & invite link
 if (typeof Peer !== 'undefined') {
-const peer = new Peer();
+const peer = new Peer({
+config: {
+iceServers: [
+{ urls: 'stun:google.com' },
+{ urls: 'stun:twilio.com' }
+]
+}
+});
 function setupConnection(connection, assignedColor) {
 conn = connection;
 myColor = assignedColor;
@@ -355,13 +374,8 @@ playerInfoEl.textContent = 'Opponent disconnected.';
 });
 }
 peer.on('open', (id) => {
-const baseUrl = window.location.origin + window.location.pathname;
-inviteLink = baseUrl + '?join=' + encodeURIComponent(id);
-qrUrlEl.textContent = 'ID: ' + id;
-qrBox.innerHTML = '';
-if (typeof QRCode !== 'undefined') {
-new QRCode(qrBox, { text: inviteLink, width: 180, height: 180 });
-}
+const fullInvite = baseUrl + '?join=' + encodeURIComponent(id);
+renderQRCode(fullInvite);
 const params = new URLSearchParams(window.location.search);
 const hostId = params.get('join');
 if (hostId) {
@@ -373,7 +387,7 @@ playerInfoEl.textContent = 'Your Game ID: ' + id + ' (Waiting for opponent...)';
 }
 });
 peer.on('error', (err) => {
-playerInfoEl.textContent = 'Connection notice: ' + err.type + ' (Local play still works)';
+playerInfoEl.textContent = 'Matchmaking notice: ' + err.type;
 });
 peer.on('connection', (incomingConn) => {
 if (!conn || !conn.open) {
@@ -388,7 +402,7 @@ setupConnection(peer.connect(targetId), 'b');
 }
 });
 } else {
-playerInfoEl.textContent = 'Offline / Local Mode (PeerJS blocked by network)';
+playerInfoEl.textContent = 'PeerJS script blocked by browser or network.';
 }
 copyBtn.addEventListener('click', () => {
 if (inviteLink) {
