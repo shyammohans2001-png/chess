@@ -13,36 +13,13 @@ const copyBtn = document.getElementById('copyBtn');
 
 let board, turn, selected, legalMoves, castling, enPassant, gameOver, capturedIds;
 let myColor = null;
-let peer = null;
-let conn = null;
+let client = null;
+let currentTopic = null;
 let inviteLink = '';
+let opponentConnected = false;
 
-const PEER_PREFIX = 'shyam-chess-room-';
-const PEER_CONFIG = {
-  debug: 1,
-  config: {
-    iceServers: [
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:://google.com' },
-      { urls: 'stun:stun.relay.metered.ca:80' },
-      {
-        urls: 'turn:global.relay.metered.ca:80',
-        username: 'e8dd65b92f62d3e365b807c9',
-        credential: '3k8+2G/4P1i5W1jY'
-      },
-      {
-        urls: 'turn:global.relay.metered.ca:443',
-        username: 'e8dd65b92f62d3e365b807c9',
-        credential: '3k8+2G/4P1i5W1jY'
-      },
-      {
-        urls: 'turn:global.relay.metered.ca:443?transport=tcp',
-        username: 'e8dd65b92f62d3e365b807c9',
-        credential: '3k8+2G/4P1i5W1jY'
-      }
-    ]
-  }
-};
+const myClientId = 'player_' + Math.random().toString(36).substring(2, 10);
+const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 
 const sprite = new Image();
 sprite.src = 'Minimalist Chess Piece Icon Sheet.webp';
@@ -160,108 +137,118 @@ function getPseudoMoves(b, r, c, castleRights, epTarget) {
     slide([{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }]);
   } else if (p.type === 'Q') {
     slide([
-{ dr: -1, dc: -1 }, { dr: -1, dc: 1 }, { dr: 1, dc: -1 }, { dr: 1, dc: 1 },
-{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }
-]);
-} else if (p.type === 'K') {
-for (let dr = -1; dr <= 1; dr++) {
-for (let dc = -1; dc <= 1; dc++) {
-if (dr === 0 && dc === 0) continue;
-const nr = r + dr, nc = c + dc;
-if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
-moves.push({ r: nr, c: nc, capture: !!b[nr][nc] });
+      { dr: -1, dc: -1 }, { dr: -1, dc: 1 }, { dr: 1, dc: -1 }, { dr: 1, dc: 1 },
+      { dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }
+    ]);
+  } else if (p.type === 'K') {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+          moves.push({ r: nr, c: nc, capture: !!b[nr][nc] });
+        }
+      }
+    }
+    if (castleRights) {
+      const hr = p.color === 'w' ? 7 : 0;
+      if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
+        if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
+          if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
+            moves.push({ r: hr, c: 6, castle: 'K' });
+          }
+        }
+        if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
+          if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
+            moves.push({ r: hr, c: 2, castle: 'Q' });
+          }
+        }
+      }
+    }
+  }
+  return moves;
 }
-}
-}
-if (castleRights) {
-const hr = p.color === 'w' ? 7 : 0;
-if (r === hr && c === 4 && !isKingInCheck(b, p.color)) {
-if (castleRights[p.color + 'K'] && !b[hr].at(5) && !b[hr].at(6) && b[hr].at(7) && b[hr].at(7).type === 'R') {
-if (!isSquareAttacked(b, hr, 5, enemy) && !isSquareAttacked(b, hr, 6, enemy)) {
-moves.push({ r: hr, c: 6, castle: 'K' });
-}
-}
-if (castleRights[p.color + 'Q'] && !b[hr].at(3) && !b[hr].at(2) && !b[hr].at(1) && b[hr].at(0) && b[hr].at(0).type === 'R') {
-if (!isSquareAttacked(b, hr, 3, enemy) && !isSquareAttacked(b, hr, 2, enemy)) {
-moves.push({ r: hr, c: 2, castle: 'Q' });
-}
-}
-}
-}
-}
-return moves;
-}
+
 function isSquareAttacked(b, tr, tc, byColor) {
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (b[r][c] && b[r][c].color === byColor) {
-if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === byColor) {
+        if (getPseudoMoves(b, r, c, null, null).some(m => m.r === tr && m.c === tc)) return true;
+      }
+    }
+  }
+  return false;
 }
-}
-}
-return false;
-}
+
 function isKingInCheck(b, color) {
-const enemy = color === 'w' ? 'b' : 'w';
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
-return isSquareAttacked(b, r, c, enemy);
+  const enemy = color === 'w' ? 'b' : 'w';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] && b[r][c].color === color && b[r][c].type === 'K') {
+        return isSquareAttacked(b, r, c, enemy);
+      }
+    }
+  }
+  return false;
 }
-}
-}
-return false;
-}
+
 function simulateMove(b, fr, fc, move) {
-const nb = cloneBoard(b);
-const attacker = nb[fr][fc];
-nb[move.r][move.c] = attacker;
-nb[fr][fc] = null;
-if (move.enPassant) nb[fr][move.c] = null;
-if (move.castle === 'K') {
-nb[fr].splice(5, 1, nb[fr].at(7));
-nb[fr].splice(7, 1, null);
-} else if (move.castle === 'Q') {
-nb[fr].splice(3, 1, nb[fr].at(0));
-nb[fr].splice(0, 1, null);
+  const nb = cloneBoard(b);
+  const attacker = nb[fr][fc];
+  nb[move.r][move.c] = attacker;
+  nb[fr][fc] = null;
+
+  if (move.enPassant) nb[fr][move.c] = null;
+  if (move.castle === 'K') {
+    nb[fr].splice(5, 1, nb[fr].at(7));
+    nb[fr].splice(7, 1, null);
+  } else if (move.castle === 'Q') {
+    nb[fr].splice(3, 1, nb[fr].at(0));
+    nb[fr].splice(0, 1, null);
+  }
+  if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
+    attacker.type = 'Q';
+  }
+  return nb;
 }
-if (attacker.type === 'P' && (move.r === 0 || move.r === 7)) {
-attacker.type = 'Q';
-}
-return nb;
-}
+
 function getLegalMoves(r, c) {
-const p = board[r][c];
-if (!p) return [];
-return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
-return !isKingInCheck(simulateMove(board, r, c, m), p.color);
-});
+  const p = board[r][c];
+  if (!p) return [];
+  return getPseudoMoves(board, r, c, castling, enPassant).filter(m => {
+    return !isKingInCheck(simulateMove(board, r, c, m), p.color);
+  });
 }
+
 function hasAnyMoves(color) {
-for (let r = 0; r < 8; r++) {
-for (let c = 0; c < 8; c++) {
-if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (board[r][c] && board[r][c].color === color && getLegalMoves(r, c).length > 0) return true;
+    }
+  }
+  return false;
 }
-}
-return false;
-}
+
 function renderTrays() {
-trayTop.innerHTML = '';
-trayBottom.innerHTML = '';
-const flipped = myColor === 'b';
-for (const rawId of capturedIds) {
-const info = parsePieceId(rawId);
-const slot = document.createElement('div');
-slot.style.width = '64px';
-slot.style.height = '76px';
-slot.style.display = 'flex';
-slot.style.justifyContent = 'center';
-slot.style.alignItems = 'center';
-slot.title = info.id;
-const el = document.createElement('div');
-el.id = 'captured-' + info.id;
-el.classList.add('piece', info.color + info.type);
-slot.appendChild(el);
+  trayTop.innerHTML = '';
+  trayBottom.innerHTML = '';
+  const flipped = myColor === 'b';
+
+  for (const rawId of capturedIds) {
+    const info = parsePieceId(rawId);
+    const slot = document.createElement('div');
+    slot.style.width = '64px';
+    slot.style.height = '76px';
+    slot.style.display = 'flex';
+    slot.style.justifyContent = 'center';
+    slot.style.alignItems = 'center';
+    slot.title = info.id;
+
+    const el = document.createElement('div');
+    el.id = 'captured-' + info.id;
+    el.classList.add('piece', info.color + info.type);
+    slot.appendChild(el);
+
 const topColor = flipped ? 'b' : 'w';
 if (info.color === topColor) trayTop.appendChild(slot);
 else trayBottom.appendChild(slot);
@@ -301,6 +288,12 @@ statusEl.textContent = inCheck ? ("Checkmate! " + (turn === 'w' ? 'Black' : 'Whi
 statusEl.textContent = inCheck ? (name + "'s turn - Check!") : (name + "'s turn");
 }
 }
+function sendMsg(payload) {
+if (client && client.connected && currentTopic) {
+payload.sender = myClientId;
+client.publish(currentTopic, JSON.stringify(payload));
+}
+}
 function handleSquareClick(r, c) {
 if (gameOver) return;
 if (myColor && turn !== myColor) return;
@@ -324,12 +317,10 @@ turn = turn === 'w' ? 'b' : 'w';
 selected = null;
 legalMoves = [];
 renderAll();
-if (conn && conn.open) {
-conn.send({
+sendMsg({
 type: 'sync',
 state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
 });
-}
 return;
 }
 }
@@ -342,36 +333,78 @@ legalMoves = [];
 }
 renderAll();
 }
-// --- Custom Match Number Host / Join with Strict 2-Player Limit ---
+// --- Instant Serverless MQTT Matchmaking (Strict 2-Player Room) ---
 function cleanCode(raw) {
 return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
 }
-function resetPeer() {
-if (conn) { try { conn.close(); } catch (e) {} conn = null; }
-if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+function connectToRoom(rawCode, role) {
+const code = cleanCode(rawCode) || String(Math.floor(1000 + Math.random() * 9000));
+roomCodeInput.value = code;
+myColor = role;
+opponentConnected = false;
+const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
+renderQRCode(joinUrl);
+if (client) {
+try { client.end(true); } catch (e) {}
 }
-function bindConnectionEvents(connection, roleColor, roomNumber) {
-connection.on('open', () => {
-conn = connection;
-myColor = roleColor;
-playerInfoEl.style.color = '#8ce99a';
-playerInfoEl.textContent = "Match #" + roomNumber + " | 2/2 Connected! You are " + (myColor === 'w' ? 'White' : 'Black');
-renderAll();
+currentTopic = 'shyammohans-chess-match/' + code;
+playerInfoEl.style.color = '#ffd43b';
+playerInfoEl.textContent = 'Connecting to Match #' + code + '...';
+client = mqtt.connect(BROKER_URL, { clientId: myClientId, clean: true });
+client.on('connect', () => {
+client.subscribe(currentTopic, () => {
 if (myColor === 'w') {
-conn.send({
-type: 'sync',
-state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
-});
+initGame();
+playerInfoEl.style.color = '#8ce99a';
+playerInfoEl.textContent = 'Hosting Match #' + code + ' as White - Waiting for 2nd player...';
+} else {
+playerInfoEl.style.color = '#ffd43b';
+playerInfoEl.textContent = 'Joining Match #' + code + ' as Black...';
+sendMsg({ type: 'join_request' });
+setTimeout(() => {
+if (!opponentConnected) {
+playerInfoEl.style.color = '#ff6b6b';
+playerInfoEl.textContent = 'No host found on Match #' + code + ' - ask host to click Host Match first!';
+}
+}, 7000);
 }
 });
-connection.on('data', (data) => {
-if (data.type === 'full') {
-playerInfoEl.style.color = '#ff6b6b';
-playerInfoEl.textContent = 'Match #' + roomNumber + ' is full! Only 2 players allowed.';
-try { connection.close(); } catch (e) {}
+});
+client.on('message', (topic, message) => {
+let data;
+try { data = JSON.parse(message.toString()); } catch (e) { return; }
+if (!data || data.sender === myClientId) return;
+if (data.type === 'join_request' && myColor === 'w') {
+if (opponentConnected) {
+sendMsg({ type: 'room_full', target: data.sender });
 return;
 }
-if (data.type === 'sync') {
+opponentConnected = true;
+playerInfoEl.style.color = '#8ce99a';
+playerInfoEl.textContent = 'Match #' + code + ' | 2/2 Connected! You are White';
+renderAll();
+sendMsg({
+type: 'join_accepted',
+target: data.sender,
+state: { board: board, turn: turn, castling: castling, enPassant: enPassant, capturedIds: capturedIds }
+});
+} else if (data.type === 'room_full' && data.target === myClientId) {
+playerInfoEl.style.color = '#ff6b6b';
+playerInfoEl.textContent = 'Match #' + code + ' is full! Only 2 players allowed.';
+try { client.end(true); } catch (e) {}
+} else if (data.type === 'join_accepted' && data.target === myClientId) {
+opponentConnected = true;
+board = data.state.board;
+turn = data.state.turn;
+castling = data.state.castling;
+enPassant = data.state.enPassant;
+capturedIds = data.state.capturedIds || [];
+selected = null;
+legalMoves = [];
+playerInfoEl.style.color = '#8ce99a';
+playerInfoEl.textContent = 'Match #' + code + ' | 2/2 Connected! You are Black';
+renderAll();
+} else if (data.type === 'sync') {
 board = data.state.board;
 turn = data.state.turn;
 castling = data.state.castling;
@@ -384,93 +417,25 @@ renderAll();
 initGame();
 }
 });
-connection.on('close', () => {
-if (conn === connection) {
-conn = null;
-playerInfoEl.style.color = '#ffd43b';
-playerInfoEl.textContent = 'Opponent disconnected from Match #' + roomNumber;
-}
-});
-}
-function hostMatch(rawCode) {
-const code = cleanCode(rawCode) || String(Math.floor(1000 + Math.random() * 9000));
-roomCodeInput.value = code;
-resetPeer();
-initGame();
-myColor = 'w';
-const hostPeerId = PEER_PREFIX + code;
-playerInfoEl.style.color = '#cccccc';
-playerInfoEl.textContent = 'Creating Match #' + code + '...';
-peer = new Peer(hostPeerId, PEER_CONFIG);
-peer.on('open', () => {
-const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
-renderQRCode(joinUrl);
-playerInfoEl.style.color = '#8ce99a';
-playerInfoEl.textContent = 'Hosting Match #' + code + ' as White Ã¢â‚¬â€ Waiting for 2nd player...';
-});
-peer.on('connection', (incomingConn) => {
-// Enforce strict 2-player limit: reject any 3rd player
-if (conn && conn.open) {
-incomingConn.on('open', () => {
-incomingConn.send({ type: 'full' });
-setTimeout(() => { try { incomingConn.close(); } catch (e) {} }, 300);
-});
-return;
-}
-bindConnectionEvents(incomingConn, 'w', code);
-});
-peer.on('error', (err) => {
+client.on('error', () => {
 playerInfoEl.style.color = '#ff6b6b';
-if (err.type === 'unavailable-id') {
-playerInfoEl.textContent = 'Match #' + code + ' is already hosted! Click "Join Match" or pick another number.';
-} else {
-playerInfoEl.textContent = 'Host error: ' + err.type;
-}
+playerInfoEl.textContent = 'Network error connecting to Match #' + code;
 });
 }
-function joinMatch(rawCode) {
-const code = cleanCode(rawCode);
-if (!code) {
-playerInfoEl.style.color = '#ff6b6b';
-playerInfoEl.textContent = 'Please enter a match number first.';
-return;
-}
-roomCodeInput.value = code;
-resetPeer();
-myColor = 'b';
-const joinUrl = baseUrl + '?join=' + encodeURIComponent(code);
-renderQRCode(joinUrl);
-playerInfoEl.style.color = '#cccccc';
-playerInfoEl.textContent = 'Joining Match #' + code + ' as Black...';
-peer = new Peer(PEER_CONFIG);
-peer.on('open', () => {
-const outgoingConn = peer.connect(PEER_PREFIX + code, { reliable: true });
-bindConnectionEvents(outgoingConn, 'b', code);
-});
-peer.on('error', (err) => {
-playerInfoEl.style.color = '#ff6b6b';
-if (err.type === 'peer-unavailable') {
-playerInfoEl.textContent = 'Match #' + code + ' not found! Ask the host to click "Host Match" first.';
-} else {
-playerInfoEl.textContent = 'Join error: ' + err.type;
-}
-});
-}
-// Initialize board and default QR
 initGame();
 const baseUrl = window.location.origin + window.location.pathname;
 const urlParams = new URLSearchParams(window.location.search);
 const autoJoinCode = cleanCode(urlParams.get('join'));
 if (autoJoinCode) {
 roomCodeInput.value = autoJoinCode;
-joinMatch(autoJoinCode);
+connectToRoom(autoJoinCode, 'b');
 } else {
 const randomCode = String(Math.floor(1000 + Math.random() * 9000));
 roomCodeInput.value = randomCode;
 renderQRCode(baseUrl + '?join=' + randomCode);
 }
-hostBtn.addEventListener('click', () => hostMatch(roomCodeInput.value));
-joinBtn.addEventListener('click', () => joinMatch(roomCodeInput.value));
+hostBtn.addEventListener('click', () => connectToRoom(roomCodeInput.value, 'w'));
+joinBtn.addEventListener('click', () => connectToRoom(roomCodeInput.value, 'b'));
 copyBtn.addEventListener('click', () => {
 if (inviteLink) {
 navigator.clipboard.writeText(inviteLink);
@@ -480,5 +445,5 @@ setTimeout(() => { copyBtn.textContent = 'Copy Invite Link'; }, 2000);
 });
 resetBtn.addEventListener('click', () => {
 initGame();
-if (conn && conn.open) conn.send({ type: 'reset' });
+sendMsg({ type: 'reset' });
 });
